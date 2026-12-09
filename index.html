@@ -7,8 +7,12 @@
 <link rel="icon" href="logo.jpg">
 <style>
   html, body { margin: 0; min-height: 100%; background: #080a09; }
-  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 1rem 0; box-sizing: border-box; }
+  /* The logo fills the middle; the icons and contact button sit on top of
+     it, centered both ways. */
+  body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 1rem 0; box-sizing: border-box; }
+  body > .logo, body > .front { grid-area: 1 / 1; }
   .logo { width: min(90vw, 75vh); height: auto; display: block; }
+  .front { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
   .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; padding: 0 1rem; }
   .links a { width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #141816; border: 1px solid #2a302d; }
   .links a:hover, .links a:focus-visible { border-color: #f5b400; outline: none; }
@@ -37,6 +41,7 @@
 <body>
 <img class="logo" src="logo.jpg" alt="Liquid Flames">
 <!-- Icons from Simple Icons (simpleicons.org), drawn white. -->
+<div class="front">
 <nav class="links">
   <a href="https://x.com/liquidflames" target="_blank" rel="noopener" aria-label="X"><img src="https://cdn.simpleicons.org/x/white" alt=""></a>
   <a href="https://youtube.com/@xliquidflames" target="_blank" rel="noopener" aria-label="YouTube"><img src="https://cdn.simpleicons.org/youtube/white" alt=""></a>
@@ -47,6 +52,7 @@
   <a href="https://github.com/xliquidflames" target="_blank" rel="noopener" aria-label="GitHub"><img src="https://cdn.simpleicons.org/github/white" alt=""></a>
 </nav>
 <button type="button" class="bw" onclick="openContact()">contact</button>
+</div>
 
 <!-- Sends through the "site-contact" Supabase function, which emails Dustin. -->
 <div class="overlay" id="contactOverlay" onclick="if (event.target === this) closeContact()">
