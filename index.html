@@ -6,10 +6,12 @@
 <title>Liquid Flames</title>
 <link rel="icon" href="logo.jpg">
 <style>
-  html, body { margin: 0; min-height: 100%; background: #080a09; }
+  /* Exactly the visible screen (not the height behind the phone's address
+     bar), and never scrolls. */
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #080a09; }
   /* The logo fills the middle; the icons and contact button sit on top of
      it, centered both ways. */
-  body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 1rem 0; box-sizing: border-box; }
+  body { height: 100vh; height: 100dvh; display: grid; place-items: center; margin: 0; padding: 1rem 0; box-sizing: border-box; }
   /* Pinned to the middle of the screen, so its size never adds scrolling. */
   .logo { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(180vw, 150vh); height: auto; display: block; }
   .front { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
@@ -23,7 +25,7 @@
   .bw:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .bw:disabled { opacity: 0.5; cursor: default; }
   body, .contact { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 1rem; background: rgba(0, 0, 0, 0.75); z-index: 10; }
+  .overlay { position: fixed; inset: 0; overflow-y: auto; display: none; align-items: center; justify-content: center; padding: 1rem; background: rgba(0, 0, 0, 0.75); z-index: 10; }
   .overlay.open { display: flex; }
   .contact { position: relative; width: min(100%, 420px); box-sizing: border-box; padding: 1.5rem; background: #000; color: #fff; border: 1px solid #fff; border-radius: 12px; }
   .contact form { display: flex; flex-direction: column; gap: 0.35rem; }
