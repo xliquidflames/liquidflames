@@ -13,6 +13,25 @@
   .links a { width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #141816; border: 1px solid #2a302d; }
   .links a:hover, .links a:focus-visible { border-color: #f5b400; outline: none; }
   .links img { width: 24px; height: 24px; }
+
+  /* Contact: a black-and-white button and pop-up form. */
+  .bw { font: inherit; font-size: 1rem; text-transform: lowercase; color: #fff; background: #000; border: 1px solid #fff; border-radius: 8px; padding: 0.55rem 1.4rem; cursor: pointer; }
+  .bw:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .bw:disabled { opacity: 0.5; cursor: default; }
+  body, .contact { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 1rem; background: rgba(0, 0, 0, 0.75); z-index: 10; }
+  .overlay.open { display: flex; }
+  .contact { position: relative; width: min(100%, 420px); box-sizing: border-box; padding: 1.5rem; background: #000; color: #fff; border: 1px solid #fff; border-radius: 12px; }
+  .contact form { display: flex; flex-direction: column; gap: 0.35rem; }
+  .contact label { font-size: 0.9rem; margin-top: 0.6rem; }
+  .contact label:first-child { margin-top: 0; }
+  .contact input, .contact textarea { font: inherit; font-size: 1rem; color: #fff; background: #000; border: 1px solid #fff; border-radius: 6px; padding: 0.55rem 0.65rem; box-sizing: border-box; width: 100%; }
+  .contact textarea { resize: vertical; min-height: 8rem; }
+  .contact input:focus, .contact textarea:focus { outline: 2px solid #fff; outline-offset: 1px; }
+  .contact .bw { align-self: flex-start; margin-top: 1rem; }
+  .contact .close { position: absolute; top: 0.5rem; right: 0.6rem; font-size: 1.5rem; line-height: 1; padding: 0.2rem 0.5rem; color: #fff; background: none; border: 0; cursor: pointer; }
+  .contact .status { min-height: 1.3rem; margin-top: 0.6rem; font-size: 0.9rem; }
+  .trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 </style>
 </head>
 <body>
@@ -27,5 +46,63 @@
   <a href="https://substack.com/@liquidflames" target="_blank" rel="noopener" aria-label="Substack"><img src="https://cdn.simpleicons.org/substack/white" alt=""></a>
   <a href="https://github.com/xliquidflames" target="_blank" rel="noopener" aria-label="GitHub"><img src="https://cdn.simpleicons.org/github/white" alt=""></a>
 </nav>
+<button type="button" class="bw" onclick="openContact()">contact</button>
+
+<!-- Sends through the "site-contact" Supabase function, which emails Dustin. -->
+<div class="overlay" id="contactOverlay" onclick="if (event.target === this) closeContact()">
+  <div class="contact" role="dialog" aria-modal="true" aria-label="contact">
+    <button type="button" class="close" onclick="closeContact()" aria-label="close">&times;</button>
+    <form id="contactForm">
+      <label for="cName">name</label>
+      <input id="cName" name="name" maxlength="80" autocomplete="name">
+      <label for="cEmail">email</label>
+      <input id="cEmail" name="email" type="email" maxlength="120" autocomplete="email" required>
+      <label for="cMessage">message</label>
+      <textarea id="cMessage" name="message" maxlength="4000" required></textarea>
+      <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit" class="bw">send</button>
+      <div class="status" role="status"></div>
+    </form>
+  </div>
+</div>
+<script>
+  const CONTACT_URL = "https://kxkctllysuxertyjjppd.supabase.co/functions/v1/site-contact";
+  const overlay = document.getElementById("contactOverlay");
+  const form = document.getElementById("contactForm");
+  const status = form.querySelector(".status");
+  function openContact() {
+    status.textContent = "";
+    overlay.classList.add("open");
+    document.getElementById("cName").focus();
+  }
+  function closeContact() { overlay.classList.remove("open"); }
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeContact(); });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const button = form.querySelector("button[type=submit]");
+    const value = n => form.elements[n].value.trim();
+    button.disabled = true;
+    status.textContent = "sending...";
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20000);
+      const res = await fetch(CONTACT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: value("name"), email: value("email"), message: value("message"), website: value("website") }),
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "send failed");
+      form.elements.message.value = "";
+      status.textContent = "sent. thanks!";
+    } catch (err) {
+      const msg = err.name === "AbortError" ? "" : String(err.message || "");
+      status.textContent = /look right|message first|too many/i.test(msg) ? msg.toLowerCase() : "couldn't send that. try again later.";
+    }
+    button.disabled = false;
+  });
+</script>
 </body>
 </html>
