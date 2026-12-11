@@ -25,6 +25,8 @@
   .drop[hidden] { display: none; }
   .stage.dragging { outline: 3px dashed #fff; outline-offset: -8px; }
   .panel { display: flex; flex-direction: column; gap: 0.9rem; }
+  label input[type=checkbox] { accent-color: #fff; width: 1rem; height: 1rem; vertical-align: -0.15rem; margin: 0 0.3rem 0 0; }
+  input:disabled { opacity: 0.4; }
   label { display: block; font-size: 0.85rem; margin-bottom: 0.3rem; text-transform: lowercase; color: #ddd; }
   input[type=text], input[type=number], select { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; color: #fff; background: #000; border: 1px solid #fff; border-radius: 6px; padding: 0.55rem 0.65rem; }
   input[type=range] { width: 100%; accent-color: #fff; }
@@ -57,10 +59,45 @@
         <label for="mainText">text</label>
         <input type="text" id="mainText" maxlength="60" placeholder="First Boss Fight!" value="First Boss Fight!">
       </div>
+      <div>
+        <label>text color</label>
+        <div class="swatches" id="swatches"></div>
+      </div>
+      <div>
+        <label for="textSize">text size</label>
+        <input type="range" id="textSize" min="20" max="140" value="100">
+      </div>
+      <div>
+        <label for="textY">text height</label>
+        <input type="range" id="textY" min="20" max="80" value="50">
+      </div>
+      <div>
+        <label for="subText">second text (a game's name, or anything)</label>
+        <input type="text" id="subText" maxlength="60" placeholder="Elden Ring">
+      </div>
       <div class="row">
         <div>
-          <label for="partNum">part</label>
-          <input type="number" id="partNum" min="0" max="999" value="1">
+          <label for="subPlace">put it</label>
+          <select id="subPlace">
+            <option value="above">above the text</option>
+            <option value="below">below the text</option>
+            <option value="top">at the top</option>
+            <option value="bottom">at the bottom</option>
+          </select>
+        </div>
+        <div>
+          <label for="subSize">its size</label>
+          <input type="range" id="subSize" min="20" max="160" value="60">
+        </div>
+      </div>
+      <div>
+        <label>its color</label>
+        <div class="swatches" id="subSwatches"></div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="partNum"><input type="checkbox" id="partOn" checked> part</label>
+          <input type="number" id="partNum" min="1" max="999" value="1">
         </div>
         <div>
           <label for="logoCorner">flame</label>
@@ -73,23 +110,11 @@
         </div>
       </div>
       <div>
-        <label>text color</label>
-        <div class="swatches" id="swatches"></div>
-      </div>
-      <div>
-        <label for="textSize">text size</label>
-        <input type="range" id="textSize" min="60" max="140" value="100">
-      </div>
-      <div>
-        <label for="textY">text height</label>
-        <input type="range" id="textY" min="25" max="75" value="50">
-      </div>
-      <div>
         <label for="darken">darken frame</label>
         <input type="range" id="darken" min="0" max="70" value="25">
       </div>
       <button type="button" class="bw" id="saveBtn" disabled>save thumbnail</button>
-      <div class="hint">Saves a 1280×720 JPG, YouTube's size, small enough for its 2 MB limit. Part goes up by one after each save. Leave part at 0 to hide it.</div>
+      <div class="hint">Saves a 1280×720 JPG, YouTube's size, small enough for its 2 MB limit. Part goes up by one after each save. Untick part to leave it off.</div>
     </div>
   </div>
 </main>
@@ -114,7 +139,8 @@
 
   // Settings stay between visits (this browser only).
   const STORE = "lfThumbSettings";
-  let settings = { color: "flame", corner: "bl", part: 1, size: 100, y: 50, darken: 25, text: "First Boss Fight!" };
+  let settings = { color: "flame", corner: "bl", part: 1, partOn: true, size: 100, y: 50, darken: 25, text: "First Boss Fight!",
+    sub: "", subPlace: "above", subSize: 60, subColor: "white" };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(STORE) || "{}")); } catch (_) {}
   const keep = () => { try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch (_) {} };
 
@@ -124,9 +150,19 @@
   $("textSize").value = settings.size;
   $("textY").value = settings.y;
   $("darken").value = settings.darken;
-  $("swatches").innerHTML = Object.entries(COLORS).map(([k, c]) =>
+  $("subText").value = settings.sub;
+  $("subPlace").value = settings.subPlace;
+  $("subSize").value = settings.subSize;
+  $("partOn").checked = settings.partOn;
+  $("partNum").disabled = !settings.partOn;
+  const swatchHtml = Object.entries(COLORS).map(([k, c]) =>
     `<button type="button" class="swatch" data-color="${k}" title="${c.label}" aria-label="${c.label}" style="background:${c.swatch}"></button>`).join("");
-  const markSwatch = () => document.querySelectorAll(".swatch").forEach(b => b.classList.toggle("on", b.dataset.color === settings.color));
+  $("swatches").innerHTML = swatchHtml;
+  $("subSwatches").innerHTML = swatchHtml;
+  const markSwatch = () => {
+    $("swatches").querySelectorAll(".swatch").forEach(b => b.classList.toggle("on", b.dataset.color === settings.color));
+    $("subSwatches").querySelectorAll(".swatch").forEach(b => b.classList.toggle("on", b.dataset.color === settings.subColor));
+  };
   markSwatch();
 
   let frame = null;
@@ -150,8 +186,8 @@
     for (const lines of options) {
       ctx.font = "100px Anton, Impact, 'Arial Black', sans-serif";
       const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
-      let size = Math.min(100 * maxW / widest, maxH / (lines.length * 1.02));
-      size = Math.min(size, 230) * sizeScale;
+      // The slider sets the largest size; smaller than the fit, one line wins.
+      const size = Math.min(100 * maxW / widest, maxH / (lines.length * 1.02), 230 * sizeScale);
       // Two lines: prefer the split with the most even halves when sizes tie.
       const balance = lines.length === 2 ? Math.abs(lines[0].length - lines[1].length) : 0;
       if (!best || size > best.size + 4 || (Math.abs(size - best.size) <= 4 && balance < best.balance)) best = { lines, size, balance };
@@ -187,7 +223,7 @@
 
     // "PART X": a slanted black tag, top right.
     const part = parseInt(settings.part, 10);
-    if (part > 0) {
+    if (settings.partOn && part > 0) {
       const label = `PART ${part}`;
       ctx.font = "74px Anton, Impact, 'Arial Black', sans-serif";
       const tw = ctx.measureText(label).width;
@@ -203,30 +239,48 @@
       ctx.fillText(label, bx + bw / 2, by + bh / 2 + 3);
     }
 
-    // The big line, centered, black outline and shadow.
+    // The big line, centered, black outline and shadow; the second text
+    // above or below it, or at the top or bottom of the picture.
     const text = settings.text.trim().toUpperCase();
+    const sub = settings.sub.trim().toUpperCase();
+    let block = null;
     if (text) {
       const { lines, size } = layoutText(text, W * 0.86, H * 0.62, settings.size / 100);
-      const lh = size * 1.0;
       const cy = H * settings.y / 100;
-      const top = cy - lh * lines.length / 2;
-      ctx.font = `${size}px Anton, Impact, 'Arial Black', sans-serif`;
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.lineJoin = "round";
-      const fill = COLORS[settings.color] ? COLORS[settings.color].fill(top, top + lh * lines.length) : "#fff";
-      lines.forEach((line, i) => {
-        const y = top + lh * i + lh / 2;
-        ctx.save();
-        ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 10;
-        ctx.lineWidth = size * 0.16; ctx.strokeStyle = "#000";
-        ctx.strokeText(line, W / 2, y);
-        ctx.restore();
-        ctx.fillStyle = fill;
-        ctx.fillText(line, W / 2, y);
-        ctx.lineWidth = Math.max(2, size * 0.018); ctx.strokeStyle = "rgba(0,0,0,0.55)";
-        ctx.strokeText(line, W / 2, y);
-      });
+      block = { lines, size, top: cy - size * lines.length / 2, bottom: cy + size * lines.length / 2 };
     }
+    if (sub) {
+      const { lines, size } = layoutText(sub, W * 0.8, H * 0.3, settings.subSize / 100);
+      const h = size * lines.length, gap = size * 0.12;
+      let top;
+      if (settings.subPlace === "top") top = 30;
+      else if (settings.subPlace === "bottom") top = H - 30 - h;
+      else if (!block) top = H / 2 - h / 2;
+      else if (settings.subPlace === "below") top = block.bottom + gap;
+      else top = block.top - gap - h;
+      drawLines(lines, size, top, settings.subColor);
+    }
+    if (block) drawLines(block.lines, block.size, block.top, settings.color);
+  }
+
+  function drawLines(lines, size, top, color) {
+    const lh = size;
+    ctx.font = `${size}px Anton, Impact, 'Arial Black', sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    const fill = COLORS[color] ? COLORS[color].fill(top, top + lh * lines.length) : "#fff";
+    lines.forEach((line, i) => {
+      const y = top + lh * i + lh / 2;
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = Math.max(8, size * 0.14); ctx.shadowOffsetY = Math.max(3, size * 0.05);
+      ctx.lineWidth = size * 0.16; ctx.strokeStyle = "#000";
+      ctx.strokeText(line, W / 2, y);
+      ctx.restore();
+      ctx.fillStyle = fill;
+      ctx.fillText(line, W / 2, y);
+      ctx.lineWidth = Math.max(1.5, size * 0.018); ctx.strokeStyle = "rgba(0,0,0,0.55)";
+      ctx.strokeText(line, W / 2, y);
+    });
   }
 
   // ---- Getting a frame in: pick, drop or paste ----
@@ -260,25 +314,34 @@
   bind("textSize", "size");
   bind("textY", "y");
   bind("darken", "darken");
-  $("swatches").addEventListener("click", e => {
+  bind("subText", "sub");
+  bind("subPlace", "subPlace", "change");
+  bind("subSize", "subSize");
+  $("partOn").addEventListener("change", e => {
+    settings.partOn = e.target.checked; $("partNum").disabled = !e.target.checked; keep(); draw();
+  });
+  const pickColor = key => e => {
     const b = e.target.closest(".swatch");
     if (!b) return;
-    settings.color = b.dataset.color; keep(); markSwatch(); draw();
-  });
+    settings[key] = b.dataset.color; keep(); markSwatch(); draw();
+  };
+  $("swatches").addEventListener("click", pickColor("color"));
+  $("subSwatches").addEventListener("click", pickColor("subColor"));
 
   // ---- Save: a JPG named for the part and text; then the next part ----
   $("saveBtn").addEventListener("click", () => {
     draw();
     const part = parseInt(settings.part, 10);
     const slug = settings.text.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
-    const name = `thumbnail${part > 0 ? `-part-${part}` : ""}${slug ? `-${slug}` : ""}.jpg`;
+    const withPart = settings.partOn && part > 0;
+    const name = `thumbnail${withPart ? `-part-${part}` : ""}${slug ? `-${slug}` : ""}.jpg`;
     canvas.toBlob(blob => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = name;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      if (part > 0) { settings.part = part + 1; $("partNum").value = settings.part; keep(); draw(); }
+      if (withPart) { settings.part = part + 1; $("partNum").value = settings.part; keep(); draw(); }
     }, "image/jpeg", 0.92);
   });
 
