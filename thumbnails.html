@@ -332,9 +332,10 @@
   $("saveBtn").addEventListener("click", () => {
     draw();
     const part = parseInt(settings.part, 10);
-    const slug = settings.text.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    // Named just for the part: 3.jpg. With part off, for the text instead.
     const withPart = settings.partOn && part > 0;
-    const name = `thumbnail${withPart ? `-part-${part}` : ""}${slug ? `-${slug}` : ""}.jpg`;
+    const slug = settings.text.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    const name = withPart ? `${part}.jpg` : `${slug || "thumbnail"}.jpg`;
     canvas.toBlob(blob => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
