@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>thumbnails · Liquid Flames</title>
+<link rel="icon" href="flame.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+<style>
+  /* Thumbnail maker for the gaming channel: a frame from the video, the
+     flame, "PART X" and a big line of text, saved as a 1280x720 JPG. Nothing
+     is uploaded anywhere: it all happens in the browser. */
+  :root { color-scheme: dark; }
+  html, body { margin: 0; background: #080a09; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 1.2rem 1rem 3rem; }
+  h1 { margin: 0 0 1rem; font-size: 1.1rem; font-weight: 600; text-transform: lowercase; letter-spacing: 0.04em; }
+  .layout { display: grid; grid-template-columns: 1fr; gap: 1.2rem; }
+  @media (min-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
+  .stage { position: relative; border: 1px solid #fff; border-radius: 10px; overflow: hidden; background: #111; }
+  canvas { display: block; width: 100%; height: auto; }
+  .drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; color: #bbb; font-size: 0.95rem; pointer-events: none; }
+  .drop[hidden] { display: none; }
+  .stage.dragging { outline: 3px dashed #fff; outline-offset: -8px; }
+  .panel { display: flex; flex-direction: column; gap: 0.9rem; }
+  label { display: block; font-size: 0.85rem; margin-bottom: 0.3rem; text-transform: lowercase; color: #ddd; }
+  input[type=text], input[type=number], select { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; color: #fff; background: #000; border: 1px solid #fff; border-radius: 6px; padding: 0.55rem 0.65rem; }
+  input[type=range] { width: 100%; accent-color: #fff; }
+  .row { display: flex; gap: 0.6rem; }
+  .row > div { flex: 1; min-width: 0; }
+  .bw { font: inherit; font-size: 1rem; text-transform: lowercase; color: #fff; background: #000; border: 1px solid #fff; border-radius: 8px; padding: 0.6rem 1.2rem; cursor: pointer; text-align: center; }
+  .bw:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .bw:disabled { opacity: 0.4; cursor: default; }
+  .file { position: relative; overflow: hidden; display: block; }
+  .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .swatches { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+  .swatch { width: 2.3rem; height: 2.3rem; border-radius: 6px; border: 1px solid #555; cursor: pointer; padding: 0; }
+  .swatch.on { outline: 2px solid #fff; outline-offset: 2px; }
+  .hint { font-size: 0.8rem; color: #999; line-height: 1.4; }
+</style>
+</head>
+<body>
+<main>
+  <h1>thumbnails</h1>
+  <div class="layout">
+    <div>
+      <div class="stage" id="stage">
+        <canvas id="thumb" width="1280" height="720"></canvas>
+        <div class="drop" id="dropHint">pick a frame from the video (or drop / paste one here)</div>
+      </div>
+    </div>
+    <div class="panel">
+      <label class="bw file">choose frame<input type="file" id="frameFile" accept="image/*"></label>
+      <div>
+        <label for="mainText">text</label>
+        <input type="text" id="mainText" maxlength="60" placeholder="First Boss Fight!" value="First Boss Fight!">
+      </div>
+      <div class="row">
+        <div>
+          <label for="partNum">part</label>
+          <input type="number" id="partNum" min="0" max="999" value="1">
+        </div>
+        <div>
+          <label for="logoCorner">flame</label>
+          <select id="logoCorner">
+            <option value="bl">bottom left</option>
+            <option value="tl">top left</option>
+            <option value="br">bottom right</option>
+            <option value="off">none</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label>text color</label>
+        <div class="swatches" id="swatches"></div>
+      </div>
+      <div>
+        <label for="textSize">text size</label>
+        <input type="range" id="textSize" min="60" max="140" value="100">
+      </div>
+      <div>
+        <label for="textY">text height</label>
+        <input type="range" id="textY" min="25" max="75" value="50">
+      </div>
+      <div>
+        <label for="darken">darken frame</label>
+        <input type="range" id="darken" min="0" max="70" value="25">
+      </div>
+      <button type="button" class="bw" id="saveBtn" disabled>save thumbnail</button>
+      <div class="hint">Saves a 1280×720 JPG, YouTube's size, small enough for its 2 MB limit. Part goes up by one after each save. Leave part at 0 to hide it.</div>
+    </div>
+  </div>
+</main>
+<script>
+  const W = 1280, H = 720;
+  const canvas = document.getElementById("thumb");
+  const ctx = canvas.getContext("2d");
+  const $ = id => document.getElementById(id);
+
+  // Text colors: the flame (yellow to orange, like the logo), plus plain ones.
+  const COLORS = {
+    flame: { label: "flame", swatch: "linear-gradient(#ffe600, #ff9500)", fill: (y0, y1) => {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, "#ffe600"); g.addColorStop(1, "#ff8a00"); return g; } },
+    ice: { label: "ice", swatch: "linear-gradient(#7ff3ff, #1e6bff)", fill: (y0, y1) => {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, "#9ff6ff"); g.addColorStop(1, "#1e6bff"); return g; } },
+    white: { label: "white", swatch: "#fff", fill: () => "#ffffff" },
+    yellow: { label: "yellow", swatch: "#ffe600", fill: () => "#ffe600" },
+    red: { label: "red", swatch: "#ff2d2d", fill: () => "#ff2d2d" }
+  };
+
+  // Settings stay between visits (this browser only).
+  const STORE = "lfThumbSettings";
+  let settings = { color: "flame", corner: "bl", part: 1, size: 100, y: 50, darken: 25, text: "First Boss Fight!" };
+  try { Object.assign(settings, JSON.parse(localStorage.getItem(STORE) || "{}")); } catch (_) {}
+  const keep = () => { try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch (_) {} };
+
+  $("mainText").value = settings.text;
+  $("partNum").value = settings.part;
+  $("logoCorner").value = settings.corner;
+  $("textSize").value = settings.size;
+  $("textY").value = settings.y;
+  $("darken").value = settings.darken;
+  $("swatches").innerHTML = Object.entries(COLORS).map(([k, c]) =>
+    `<button type="button" class="swatch" data-color="${k}" title="${c.label}" aria-label="${c.label}" style="background:${c.swatch}"></button>`).join("");
+  const markSwatch = () => document.querySelectorAll(".swatch").forEach(b => b.classList.toggle("on", b.dataset.color === settings.color));
+  markSwatch();
+
+  let frame = null;
+  const flame = new Image();
+  flame.src = "flame.png";
+  flame.onload = draw;
+
+  // ---- Drawing ----
+  function cover(img) {
+    const s = Math.max(W / img.width, H / img.height);
+    const w = img.width * s, h = img.height * s;
+    ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+  }
+
+  // Splits the text into one or two lines, whichever lets it be bigger.
+  function layoutText(text, maxW, maxH, sizeScale) {
+    const words = text.split(/\s+/).filter(Boolean);
+    const options = [[text]];
+    for (let i = 1; i < words.length; i++) options.push([words.slice(0, i).join(" "), words.slice(i).join(" ")]);
+    let best = null;
+    for (const lines of options) {
+      ctx.font = "100px Anton, Impact, 'Arial Black', sans-serif";
+      const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+      let size = Math.min(100 * maxW / widest, maxH / (lines.length * 1.02));
+      size = Math.min(size, 230) * sizeScale;
+      // Two lines: prefer the split with the most even halves when sizes tie.
+      const balance = lines.length === 2 ? Math.abs(lines[0].length - lines[1].length) : 0;
+      if (!best || size > best.size + 4 || (Math.abs(size - best.size) <= 4 && balance < best.balance)) best = { lines, size, balance };
+    }
+    return best;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    if (frame) cover(frame);
+    else { ctx.fillStyle = "#1a1d1c"; ctx.fillRect(0, 0, W, H); }
+
+    // Darken, heavier at the edges so the middle stays lit.
+    const dark = settings.darken / 100;
+    if (dark > 0) {
+      const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, W * 0.7);
+      v.addColorStop(0, `rgba(0,0,0,${dark * 0.55})`);
+      v.addColorStop(1, `rgba(0,0,0,${Math.min(0.9, dark * 1.5)})`);
+      ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    }
+
+    // The flame, with a soft glow.
+    if (settings.corner !== "off" && flame.complete && flame.naturalWidth) {
+      const h = 250, w = flame.naturalWidth * h / flame.naturalHeight, m = 28;
+      const x = settings.corner === "br" ? W - w - m : m;
+      const y = settings.corner === "tl" ? m : H - h - m;
+      ctx.save();
+      ctx.shadowColor = "rgba(255, 160, 0, 0.75)"; ctx.shadowBlur = 40;
+      ctx.drawImage(flame, x, y, w, h);
+      ctx.restore();
+      ctx.drawImage(flame, x, y, w, h);
+    }
+
+    // "PART X": a slanted black tag, top right.
+    const part = parseInt(settings.part, 10);
+    if (part > 0) {
+      const label = `PART ${part}`;
+      ctx.font = "74px Anton, Impact, 'Arial Black', sans-serif";
+      const tw = ctx.measureText(label).width;
+      const bw = tw + 70, bh = 104, bx = W - bw - 30, by = 30, slant = 22;
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+      ctx.beginPath();
+      ctx.moveTo(bx + slant, by); ctx.lineTo(bx + bw, by); ctx.lineTo(bx + bw - slant, by + bh); ctx.lineTo(bx, by + bh); ctx.closePath();
+      ctx.fillStyle = "#000"; ctx.fill();
+      ctx.restore();
+      ctx.lineWidth = 5; ctx.strokeStyle = "#fff"; ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(label, bx + bw / 2, by + bh / 2 + 3);
+    }
+
+    // The big line, centered, black outline and shadow.
+    const text = settings.text.trim().toUpperCase();
+    if (text) {
+      const { lines, size } = layoutText(text, W * 0.86, H * 0.62, settings.size / 100);
+      const lh = size * 1.0;
+      const cy = H * settings.y / 100;
+      const top = cy - lh * lines.length / 2;
+      ctx.font = `${size}px Anton, Impact, 'Arial Black', sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      const fill = COLORS[settings.color] ? COLORS[settings.color].fill(top, top + lh * lines.length) : "#fff";
+      lines.forEach((line, i) => {
+        const y = top + lh * i + lh / 2;
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 10;
+        ctx.lineWidth = size * 0.16; ctx.strokeStyle = "#000";
+        ctx.strokeText(line, W / 2, y);
+        ctx.restore();
+        ctx.fillStyle = fill;
+        ctx.fillText(line, W / 2, y);
+        ctx.lineWidth = Math.max(2, size * 0.018); ctx.strokeStyle = "rgba(0,0,0,0.55)";
+        ctx.strokeText(line, W / 2, y);
+      });
+    }
+  }
+
+  // ---- Getting a frame in: pick, drop or paste ----
+  function useFile(file) {
+    if (!file || !/^image\//.test(file.type)) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      frame = img;
+      $("dropHint").hidden = true;
+      $("saveBtn").disabled = false;
+      draw();
+    };
+    img.src = url;
+  }
+  $("frameFile").addEventListener("change", e => useFile(e.target.files[0]));
+  const stage = $("stage");
+  stage.addEventListener("dragover", e => { e.preventDefault(); stage.classList.add("dragging"); });
+  stage.addEventListener("dragleave", () => stage.classList.remove("dragging"));
+  stage.addEventListener("drop", e => { e.preventDefault(); stage.classList.remove("dragging"); useFile(e.dataTransfer.files[0]); });
+  document.addEventListener("paste", e => {
+    const item = [...(e.clipboardData || {}).items || []].find(i => i.type.startsWith("image/"));
+    if (item) useFile(item.getAsFile());
+  });
+
+  // ---- Settings ----
+  const bind = (id, key, evt = "input") => $(id).addEventListener(evt, e => { settings[key] = e.target.value; keep(); draw(); });
+  bind("mainText", "text");
+  bind("partNum", "part");
+  bind("logoCorner", "corner", "change");
+  bind("textSize", "size");
+  bind("textY", "y");
+  bind("darken", "darken");
+  $("swatches").addEventListener("click", e => {
+    const b = e.target.closest(".swatch");
+    if (!b) return;
+    settings.color = b.dataset.color; keep(); markSwatch(); draw();
+  });
+
+  // ---- Save: a JPG named for the part and text; then the next part ----
+  $("saveBtn").addEventListener("click", () => {
+    draw();
+    const part = parseInt(settings.part, 10);
+    const slug = settings.text.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    const name = `thumbnail${part > 0 ? `-part-${part}` : ""}${slug ? `-${slug}` : ""}.jpg`;
+    canvas.toBlob(blob => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      if (part > 0) { settings.part = part + 1; $("partNum").value = settings.part; keep(); draw(); }
+    }, "image/jpeg", 0.92);
+  });
+
+  // Draw once the font is in, so the first look is right.
+  (document.fonts ? document.fonts.load("100px Anton").catch(() => {}) : Promise.resolve()).then(draw);
+  draw();
+</script>
+</body>
+</html>
