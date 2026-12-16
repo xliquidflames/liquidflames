@@ -13,7 +13,8 @@
     --muted: #8a877f;
     --land: #232527;
     --border: #a9acb0;
-    --p1: #3c7f69;
+    --p1: #2c5246;
+    --p2: #3c7f69;
     --found: #4fb38f;
     --missed: #d0604f;
     --flash: #f0b94a;
@@ -74,6 +75,7 @@
   .cell .sym { font-size: 20px; text-anchor: middle; font-weight: bold; }
   .cell .num { font-size: 10px; }
   .cell.p1 rect { fill: var(--p1); }
+  .cell.p2 rect { fill: var(--p2); }
   .cell.found rect { fill: var(--found); }
   .cell.missed rect { fill: var(--missed); }
   .cell.flash rect, .cell.current rect { fill: var(--flash); }
@@ -140,7 +142,9 @@
     <span class="lbl">Answer</span>
     <button type="button" data-mode="names">Names</button>
     <button type="button" data-mode="symbols">Symbols</button>
+    <button type="button" data-mode="numbers">Numbers</button>
     <button type="button" data-mode="both">Both</button>
+    <button type="button" data-mode="all">All 3</button>
   </div>
 
   <div id="play">
@@ -160,6 +164,7 @@
       <span id="cardNum"></span>
       <span class="slot" data-part="n">Name: <b>?</b></span>
       <span class="slot" data-part="s">Symbol: <b>?</b></span>
+      <span class="slot" data-part="z">Number: <b>?</b></span>
     </div>
 
     <div class="bar">
@@ -233,22 +238,24 @@
   }
   const xy = (c, r) => [(c - 1) * CELL, r <= 7 ? (r - 1) * CELL : 7 * CELL + 25 + (r - 9) * CELL];
 
-  // parts: n = name, s = symbol
-  // auto: accept as you type. Symbols wait for Enter, since "C" would fire
-  // before you finish typing "Ca" or "Cl".
+  // parts: n = name, s = symbol, z = atomic number
+  // auto: accept as you type. Symbols and numbers wait for Enter, since "C" or "1"
+  // would fire before you finish typing "Ca" or "11".
   const MODES = {
     names:   { parts: ["n"], auto: true,  sub: "Type an element's name. It fills in when you get it right.", ph: "Type an element…" },
     symbols: { parts: ["s"], auto: false, sub: "Type an element's symbol, then Enter.", ph: "Type a symbol, then Enter" },
-    both:    { parts: ["n", "s"], auto: false, sub: "Name and symbol — both to complete an element. Press Enter after each.", ph: "Name or symbol, then Enter" }
+    numbers: { parts: ["z"], auto: false, sub: "Type an atomic number, then Enter. Best as flash cards.", ph: "Type a number, then Enter" },
+    both:    { parts: ["n", "s"], auto: false, sub: "Name and symbol — both to complete an element. Press Enter after each.", ph: "Name or symbol, then Enter" },
+    all:     { parts: ["n", "s", "z"], auto: false, sub: "Name, symbol, and number — all three to complete an element. Press Enter after each.", ph: "Name, symbol, or number, then Enter" }
   };
-  const PART_LABEL = { n: "name", s: "symbol" };
+  const PART_LABEL = { n: "name", s: "symbol", z: "number" };
 
   const $ = id => document.getElementById(id);
   const svg = $("map"), input = $("guess"), tip = $("tip"), toast = $("toast");
-  const norm = s => s.toLowerCase().replace(/[^a-z]/g, "");
+  const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
   const els = [];                          // { z, sym, name, el, got:Set, x, y }
-  const lookup = { n: new Map(), s: new Map() };
+  const lookup = { n: new Map(), s: new Map(), z: new Map() };
   let mode = "names", play = "map";
   let done = 0, startTime = null, tick = null, over = false, toastTimer = null;
   let deck = [], cardIdx = 0, cur = null, locked = false, gameId = 0;
@@ -280,6 +287,7 @@
       const e = { z, sym, name: names[0], el: g, got: new Set(), x, y };
       els.push(e);
       lookup.s.set(norm(sym), e);
+      lookup.z.set(String(z), e);
       names.forEach(n => lookup.n.set(norm(n), e));
     });
     reset();
@@ -334,7 +342,7 @@
     ul.appendChild(li);
     [...ul.children].sort((a, b) => a.dataset.z - b.dataset.z).forEach(i => ul.appendChild(i));
   }
-  const answerFor = (e, p) => p === "n" ? e.name : e.sym;
+  const answerFor = (e, p) => p === "n" ? e.name : p === "s" ? e.sym : String(e.z);
   function slot(p) { return document.querySelector('.slot[data-part="' + p + '"] b'); }
   function later(fn, ms) { const id = gameId; setTimeout(() => { if (id === gameId) fn(); }, ms); }
   const isAuto = () => MODES[mode].auto || (play === "flash" && MODES[mode].parts.length === 1);
@@ -354,7 +362,7 @@
     const n = e.got.size;
 
     if (n === m.parts.length) {
-      e.el.classList.remove("p1");
+      e.el.classList.remove("p1", "p2");
       e.el.classList.add("flash");
       later(() => { e.el.classList.remove("flash"); e.el.classList.add("found"); }, 350);
       done++;
@@ -363,7 +371,8 @@
       showToast(label(e));
       if (done === TOTAL) win();
     } else {
-      e.el.classList.add("p1");
+      e.el.classList.remove("p1", "p2");
+      e.el.classList.add("p" + n);
       showToast(e.name + ": " + PART_LABEL[part] + " ✓ (" + n + "/" + m.parts.length + ")");
     }
   }
@@ -375,7 +384,7 @@
     svg.appendChild(cur.el);               // on top, so its outline isn't hidden by neighbors
     zoomTo(cur);
     $("cardNum").textContent = "Card " + (cardIdx + 1) + " of " + TOTAL;
-    for (const p of ["n", "s"]) { const b = slot(p); b.textContent = "?"; b.className = ""; }
+    for (const p of ["n", "s", "z"]) { const b = slot(p); b.textContent = "?"; b.className = ""; }
     locked = false;
     input.value = "";
   }
@@ -432,7 +441,7 @@
   }
 
   // --- High scores (same Google Sheet as the states game) ---
-  const MODE_NAMES = { names: "Names", symbols: "Symbols", both: "Both" };
+  const MODE_NAMES = { names: "Names", symbols: "Symbols", numbers: "Numbers", both: "Both", all: "All 3" };
   const boardKey = () => "Elements · " + (play === "flash" ? "Flash cards" : "Full table") + " · " + MODE_NAMES[mode];
   let pending = null, boardReq = 0;
 
@@ -517,7 +526,7 @@
     $("missedWrap").style.display = "block";
     for (const e of els) {
       if (e.got.size < MODES[mode].parts.length) {
-        e.el.classList.remove("p1");
+        e.el.classList.remove("p1", "p2");
         e.el.classList.add("missed");
         addToList("missedList", e);
       }
@@ -529,14 +538,16 @@
   function updateLabels() {
     const m = MODES[mode];
     if (play === "flash") {
-      const list = m.parts.length === 2 ? "name and symbol" : PART_LABEL[m.parts[0]];
+      const w = m.parts.map(p => PART_LABEL[p]);
+      const list = w.length === 1 ? w[0] : w.length === 2 ? w.join(" and ") : w.slice(0, -1).join(", ") + ", and " + w[w.length - 1];
       $("sub").textContent = "Give the highlighted element's " + list + "." + (isAuto() ? "" : " Press Enter after each.") + " Reveal skips it.";
       input.placeholder = "Highlighted element's " + list + "…";
     } else {
       $("sub").textContent = m.sub;
       input.placeholder = m.ph;
     }
-    input.maxLength = mode === "symbols" ? 3 : 40;
+    input.maxLength = mode === "symbols" || mode === "numbers" ? 3 : 40;
+    input.inputMode = mode === "numbers" ? "numeric" : "text";
     $("giveup").textContent = play === "flash" ? "Reveal" : "Give up";
     $("card").style.display = play === "flash" ? "flex" : "none";
     document.querySelectorAll(".slot").forEach(s => s.style.display = m.parts.includes(s.dataset.part) ? "" : "none");
@@ -556,7 +567,7 @@
     $("missedWrap").style.display = "none";
     $("saveBox").style.display = "none";
     pending = null;
-    for (const e of els) { e.got.clear(); e.el.classList.remove("found", "missed", "flash", "current", "p1"); }
+    for (const e of els) { e.got.clear(); e.el.classList.remove("found", "missed", "flash", "current", "p1", "p2"); }
     updateLabels();
     loadBoard();
     zoomTo(null, true);
